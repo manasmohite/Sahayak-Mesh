@@ -1,0 +1,8 @@
+{
+  "dataset_size": 100,
+  "resource_accuracy_pct": 90.0,
+  "urgency_exact_accuracy_pct": 95.0,
+  "urgency_tolerance_pm1_pct": 100.0,
+  "schema_validity_pct": 100.0,
+  "eval_duration_sec": 0.0
+}

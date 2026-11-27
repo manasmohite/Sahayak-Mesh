@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SahayakMeshWirePacket",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "magic",
+    "ver",
+    "msg_id",
+    "type",
+    "signer_id",
+    "hop_count",
+    "ttl_expiry",
+    "body",
+    "sig"
+  ],
+  "properties": {
+    "magic": {
+      "type": "string",
+      "const": "SMSH",
+      "description": "Magic header identifier"
+    },
+    "ver": {
+      "type": "integer",
+      "const": 1,
+      "description": "Packet protocol version, must be 1"
+    },
+    "msg_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{8,16}$",
+      "description": "4-8 byte hex packet ID for deduplication"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["REPORT", "DISPATCH_PLAN", "ACK"],
+      "description": "Packet payload type"
+    },
+    "signer_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{8}$",
+      "description": "First 4 bytes (8 hex chars) of SHA-256 of sender public key"
+    },
+    "hop_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Hop count, incremented by relays (unauthenticated metadata)"
+    },
+    "ttl_expiry": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix timestamp in seconds for packet expiration"
+    },
+    "body": {
+      "type": "string",
+      "description": "Base64 or sealed-box ciphertext / payload string"
+    },
+    "sig": {
+      "type": "string",
+      "description": "Base64 encoded Ed25519 signature over immutable header fields and body"
+    }
+  }
+}

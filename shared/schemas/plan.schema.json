@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SahayakMeshDispatchPlan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "plan_id",
+    "ts",
+    "allocations",
+    "deferred",
+    "explanation",
+    "source_report_ids"
+  ],
+  "properties": {
+    "v": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version, must be 1"
+    },
+    "plan_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique plan identifier (e.g. p001)"
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix timestamp in seconds when plan was generated"
+    },
+    "allocations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["res", "unit", "to", "eta_min"],
+        "properties": {
+          "res": {
+            "type": "string",
+            "enum": [
+              "TRUCK",
+              "MEDICAL_KIT",
+              "FOOD_PACK",
+              "WATER",
+              "BLANKET",
+              "BOAT",
+              "PERSONNEL"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Inventory unit ID (e.g. T1)"
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Recipient shelter ID (e.g. S2)"
+          },
+          "eta_min": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Estimated arrival time in minutes"
+          }
+        }
+      }
+    },
+    "deferred": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sh", "res", "reason"],
+        "properties": {
+          "sh": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Deferred shelter ID (e.g. S1)"
+          },
+          "res": {
+            "type": "string",
+            "enum": [
+              "TRUCK",
+              "MEDICAL_KIT",
+              "FOOD_PACK",
+              "WATER",
+              "BLANKET",
+              "BOAT",
+              "PERSONNEL"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Rationale for deferral"
+          }
+        }
+      }
+    },
+    "explanation": {
+      "type": "string",
+      "maxLength": 280,
+      "description": "Plain-language trade-off summary (<=280 chars)"
+    },
+    "source_report_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "List of report IDs considered in this decision"
+    }
+  }
+}

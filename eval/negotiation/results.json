@@ -1,0 +1,6 @@
+{
+  "total_scenarios": 20,
+  "policy_agreement_rate_pct": 100.0,
+  "explanation_length_compliance_pct": 100.0,
+  "eval_duration_sec": 0.0167
+}

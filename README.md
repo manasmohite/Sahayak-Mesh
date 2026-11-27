@@ -273,7 +273,7 @@ Open `http://localhost:8501` to access the live HQ Dashboard.
 
 ---
 
-## 👥 Academic & Team Details
+##  Academic & Team Details
 
 - **Institution:** Department of Computer Science & Engineering, Dr. Vishwanath Karad MIT World Peace University (MIT-WPU), Pune, India.
 - **Capstone Project Team SP-19:**
@@ -288,6 +288,6 @@ Open `http://localhost:8501` to access the live HQ Dashboard.
 ##  Documentation Links
 
 - [System Walkthrough & Flow Guide](file:///d:/GitHub/Sahayak-Mesh/walkthrough.md) — Detailed step-by-step data lifecycle and test runbook.
-- [System Design Doc (Bible)](file:///d:/GitHub/Sahayak-Mesh/docs/bible.md) — Architectural requirements, schemas, and viva questions.
+- [System Design Doc (Bible)](file:///d:/GitHub/Sahayak-Mesh/docs/bible.md) — Architectural requirements, schemas.
 - [Architectural Decision Records](file:///d:/GitHub/Sahayak-Mesh/docs/decisions.md) — Deduplication, signer ID, and wire protocol choices.
 - [Risk Spike Documentation](file:///d:/GitHub/Sahayak-Mesh/docs/spikes.md) — Nearby Connections and MediaPipe LLM prototyping findings.

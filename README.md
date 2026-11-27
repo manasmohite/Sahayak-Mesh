@@ -5,7 +5,7 @@
 
 ---
 
-## 📌 Project Overview
+##  Project Overview
 
 In catastrophic disasters (floods, cyclones, earthquakes), cellular towers and power infrastructure frequently collapse, severing disaster shelters from emergency coordination headquarters. 
 
@@ -21,7 +21,7 @@ Existing emergency communication tools either:
 
 ---
 
-## 🏛️ System Architecture
+##  System Architecture
 
 ```
 FIELD LAYER (Android, Offline)                                  HQ LAYER (Local Laptop, No Cloud)
@@ -49,7 +49,7 @@ FIELD LAYER (Android, Offline)                                  HQ LAYER (Local 
 
 ---
 
-## 📱 Hardware Roles in the 4-Device Testbed
+##  Hardware Roles in the 4-Device Testbed
 
 | Device | Role | Responsibilities | Network State |
 | :--- | :--- | :--- | :--- |
@@ -60,7 +60,7 @@ FIELD LAYER (Android, Offline)                                  HQ LAYER (Local 
 
 ---
 
-## 📦 Closed Resource Enumeration
+##  Closed Resource Enumeration
 
 To prevent hallucinated allocations and enforce mathematical optimization, resource requests are restricted to a closed enum:
 
@@ -76,7 +76,7 @@ To prevent hallucinated allocations and enforce mathematical optimization, resou
 
 ---
 
-## 🗂️ Repository Structure
+##  Repository Structure
 
 ```
 Sahayak-Mesh/
@@ -141,7 +141,7 @@ Sahayak-Mesh/
 
 ---
 
-## ⚡ Quickstart Guide
+##  Quickstart Guide
 
 ### Prerequisites
 - **Python:** 3.11+
@@ -225,7 +225,7 @@ Open `http://localhost:8501` to access the live HQ Dashboard.
 
 ---
 
-## 🎬 The 1-Truck / 2-Shelters Demo
+## The 1-Truck / 2-Shelters Demo
 
 ### The Scenario:
 - **Depot Inventory:** Exactly **1 Rescue Truck (`T1`)** available at Field HQ.
@@ -248,7 +248,7 @@ Open `http://localhost:8501` to access the live HQ Dashboard.
 
 ---
 
-## 📊 Measured Benchmark Results
+## Measured Benchmark Results
 
 | Metric | Target | Measured Result | Status |
 | :--- | :--- | :--- | :--- |
@@ -264,7 +264,7 @@ Open `http://localhost:8501` to access the live HQ Dashboard.
 
 ---
 
-## 🔒 Security Architecture
+##  Security Architecture
 
 1. **Confidentiality:** Payloads are sealed using Libsodium sealed boxes (`crypto_box_seal` / X25519) to the Field HQ public key. Relays along the mesh cannot read emergency reports.
 2. **Integrity & Authenticity:** Ed25519 digital signatures cover the packet header and ciphertext.
@@ -285,7 +285,7 @@ Open `http://localhost:8501` to access the live HQ Dashboard.
 
 ---
 
-## 📄 Documentation Links
+##  Documentation Links
 
 - [System Walkthrough & Flow Guide](file:///d:/GitHub/Sahayak-Mesh/walkthrough.md) — Detailed step-by-step data lifecycle and test runbook.
 - [System Design Doc (Bible)](file:///d:/GitHub/Sahayak-Mesh/docs/bible.md) — Architectural requirements, schemas, and viva questions.

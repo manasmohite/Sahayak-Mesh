@@ -186,9 +186,12 @@ class PaarRouter(
 
     private fun isObsoleteForPeer(rec: V2OutboxRecord, peer: PeerContext): Boolean {
         if (rec.suppressed) return true
-        // Use only verifiedHighWater supplied by peer/auth context; never delete local state.
+        // Check either full storage key or compact 16-hex digest from peer high-water table.
+        // Never deletes local state; used only for send-suppression.
         val key = "${rec.originId.lowercase()}:${rec.requestId.lowercase()}"
-        val peerRev = peer.verifiedHighWater[key] ?: return false
+        val peerRev = peer.verifiedHighWater[key]
+            ?: peer.verifiedHighWater[HighWaterCodec.keyDigestHex16(key)]
+            ?: return false
         return rec.revision <= peerRev
     }
 

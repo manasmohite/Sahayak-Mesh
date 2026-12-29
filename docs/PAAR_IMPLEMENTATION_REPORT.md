@@ -7,6 +7,8 @@
 - **Report Date:** 29 December 2026
 - **Scope:** Shared Foundation (**S0, S1, S2**), Paper 1 **PAAR** (**P1–P4**, ICTIS Track 01), full Python & Kotlin test verification, Android Compose UI polish, and Android SDK 34 + Gradle 8.5 build setup.
 
+> **Superseded by [`docs/METADATA_ACCOUNTING_REPORT.md`](METADATA_ACCOUNTING_REPORT.md):** The CSV numbers below predate full ACK-sync + 10-byte/entry high-water table accounting and independent per-method `L ∈ {2,4,8,16,32}` tuning on branch `metadata-accounting`. Use `docs/METADATA_ACCOUNTING_REPORT.md` and current CSVs in `eval/processed/` for the paper.
+
 > **Updated Audit Note (Post-Hostile Review):** See [`docs/PAAR_HOSTILE_REVIEW_RESPONSE.md`](PAAR_HOSTILE_REVIEW_RESPONSE.md) for the **fixed stale-traffic metric** (the earlier combined `dup_or_stale_forward_rate` conflated post-HQ-ACK forwards with obsolete revisions!), **PRoPHET & MaxProp** baselines (1,760 paired runs), **`L=2/4/8/16` + utility-weight dev tuning**, **Holm-Bonferroni corrected primary tables** (`eval/processed/primary_holm_comparisons.csv`), **Kotlin↔Python forwarding-decision parity test** (`RoutingParityTest.kt` + `tests/test_routing_parity.py`), and explicit **cooperating-node threat model / removed overclaims / Springer AI-disclosure checklist**.
 > - All simulation outputs in `eval/raw/` and `eval/processed/` are **synthetic discrete-event simulator results only**. Never present simulation outputs as physical Android trial data.
 > - Paper 1 (**PAAR**) uses scripted confirmed demand updates independent of on-device SLM extraction and HQ allocation.

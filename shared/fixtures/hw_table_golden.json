@@ -1,0 +1,14 @@
+{
+  "description": "Two-entry golden high-water table vector (10 bytes/entry = 20 bytes total). Must match Kotlin HighWaterCodec byte-for-byte.",
+  "entries": {
+    "000000000000a002:20000000000000000000000000000001": 2,
+    "000000000000a002:20000000000000000000000000000002": 300
+  },
+  "expected_byte_len": 20,
+  "expected_hex": "98f3ed087b5f57c6012ce8fdd3d63324c9d70002",
+  "expected_b64": "mPPtCHtfV8YBLOj909YzJMnXAAI=",
+  "expected_decoded_digests": {
+    "98f3ed087b5f57c6": 300,
+    "e8fdd3d63324c9d7": 2
+  }
+}

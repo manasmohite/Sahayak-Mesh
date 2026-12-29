@@ -1,8 +1,15 @@
 {
-  "run_id": "paar-sim-heldout-v2-2026-12-29",
-  "commit": "e8f9ea94c90b57bf4b7cfee4f6d6a68ead6d26ed",
+  "run_id": "paar-sim-v3-metadata-accounted-2026-12-29",
+  "commit": "f90cf9c081bf009aaaf668529103f2c5cfb59d35",
   "provenance": "SYNTHETIC_SIMULATOR_ONLY (cooperating trusted relays; NOT physical Android trial data)",
-  "threat_model": "Cooperating trusted relays; unverified malicious relay could forge a CANCEL tombstone.",
+  "metadata_accounting": {
+    "summary_base_bytes": 64,
+    "held_msg_id_bytes_each": 16,
+    "ack_sync_id_bytes_each": 16,
+    "hw_table_bytes_per_entry": 10,
+    "hw_table_codec": "SHA-256(origin_id:request_id)[:8] + uint16_be(revision), sorted canonically"
+  },
+  "threat_model": "Cooperating trusted relays; unverified malicious relay could forge a CANCEL tombstone. On Android, hw_table_b64 is sent/parsed ONLY in TRUSTED_COOPERATIVE_DEV mode.",
   "primary_metrics": [
     "current_version_availability",
     "critical_deadline_delivery"
@@ -13,6 +20,41 @@
     "bytes_per_current_report"
   ],
   "primary_baseline": "BINARY_SPRAY_WAIT",
+  "candidate_L_grid": [
+    2,
+    4,
+    8,
+    16,
+    32
+  ],
+  "tuned_L_per_method": {
+    "BINARY_SPRAY_WAIT": 8,
+    "PRIORITY_ONLY": 8,
+    "REVISION_ONLY": 8,
+    "PAAR": 8
+  },
+  "tuned_weights_per_method": {
+    "BINARY_SPRAY_WAIT": [
+      0.5,
+      0.3,
+      0.2
+    ],
+    "PRIORITY_ONLY": [
+      0.5,
+      0.3,
+      0.2
+    ],
+    "REVISION_ONLY": [
+      0.5,
+      0.3,
+      0.2
+    ],
+    "PAAR": [
+      0.5,
+      0.3,
+      0.2
+    ]
+  },
   "multiple_comparison_correction": "Holm-Bonferroni step-down across all 11 scenarios (two-sided paired sign-flip permutation, 10,000 resamples)",
   "dev_seeds": [
     9001,
@@ -43,12 +85,6 @@
     2018,
     2019
   ],
-  "tuned_initial_spray_L": 8,
-  "tuned_utility_weights": {
-    "urgency_P": 0.5,
-    "correction_or_cancel_C": 0.3,
-    "age_A": 0.2
-  },
   "policies": [
     "DIRECT",
     "EPIDEMIC",
@@ -72,13 +108,5 @@
     "rev_40",
     "stress_combined"
   ],
-  "total_runs": 1760,
-  "outputs": {
-    "raw_runs": "eval/raw/routing_runs.csv",
-    "sample_events": "eval/raw/routing_events.jsonl",
-    "summary": "eval/processed/routing_summary.csv",
-    "paired_comparisons": "eval/processed/paired_comparisons.csv",
-    "primary_holm": "eval/processed/primary_holm_comparisons.csv",
-    "dev_tuning": "eval/processed/dev_tuning_L.csv"
-  }
+  "total_runs": 1760
 }

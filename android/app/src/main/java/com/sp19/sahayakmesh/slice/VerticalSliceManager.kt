@@ -8,6 +8,7 @@ import com.sp19.sahayakmesh.crypto.DeviceSecurityManager
 import com.sp19.sahayakmesh.crypto.SecurityMode
 import com.sp19.sahayakmesh.gateway.GatewayBridgeClient
 import com.sp19.sahayakmesh.mesh.EpidemicRouter
+import com.sp19.sahayakmesh.mesh.HighWaterCodec
 import com.sp19.sahayakmesh.mesh.NodeIdentity
 import com.sp19.sahayakmesh.mesh.NodeRole
 import com.sp19.sahayakmesh.mesh.PaarRouter
@@ -317,6 +318,12 @@ class VerticalSliceManager(
                 put("sender_role", sv.senderRole.name)
                 put("held_ids", JSONArray(sv.heldMsgIds))
                 put("delivered_acks", JSONArray(sv.deliveredAckIds))
+                // Compact 10-byte/entry high-water table sent ONLY in cooperative dev mode.
+                if (securityManager.securityMode == SecurityMode.TRUSTED_COOPERATIVE_DEV &&
+                    sv.claimedHighWater.isNotEmpty()
+                ) {
+                    put("hw_table_b64", HighWaterCodec.encodeBase64(sv.claimedHighWater))
+                }
             }.toString()
         }
         connectionsClient.sendPayload(
@@ -368,6 +375,20 @@ class VerticalSliceManager(
                         for (i in 0 until ackArr.length()) {
                             outboxStore.markDeliveredToHq(ackArr.getString(i), senderId, now)
                         }
+                        // Decode peer 10-byte/entry high-water table ONLY in cooperative dev mode.
+                        // Never trust unverified peer high-water claims in AUTHENTICATED_E2E mode.
+                        val peerHighWater: Map<String, Int> =
+                            if (securityManager.securityMode == SecurityMode.TRUSTED_COOPERATIVE_DEV &&
+                                json.has("hw_table_b64")
+                            ) {
+                                try {
+                                    HighWaterCodec.decodeBase64(json.optString("hw_table_b64", ""))
+                                } catch (_: Exception) {
+                                    emptyMap()
+                                }
+                            } else {
+                                emptyMap()
+                            }
                         endpointIdentities[endpointId] = NodeIdentity(senderId, "${senderRole.name}_${senderId.take(8)}", senderRole)
                         _connectedPeers.value = _connectedPeers.value + (endpointId to senderId.take(8))
                         syncWithPeer(
@@ -378,7 +399,8 @@ class VerticalSliceManager(
                                 peerRole = senderRole,
                                 contactTimeSec = now,
                                 contactByteBudget = contactByteBudget,
-                                heldMsgIds = held
+                                heldMsgIds = held,
+                                verifiedHighWater = peerHighWater
                             )
                         )
                         return

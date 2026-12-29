@@ -21,6 +21,7 @@ import heapq
 import math
 from typing import Dict, List, Optional, Set, Tuple
 
+from eval.routing.hw_codec import HW_ENTRY_BYTES
 from eval.routing.policies import (
     DEFAULT_UTILITY_WEIGHTS,
     POLICY_SPECS,
@@ -88,6 +89,8 @@ class RunMetrics:
     total_bytes: int
     data_bytes: int
     control_bytes: int
+    ack_sync_bytes: int
+    hw_table_bytes: int
     bytes_per_current_report: Optional[float]
     max_buffer_used: int
     tokens_conserved_ok: bool
@@ -290,6 +293,8 @@ def simulate_policy(
 
     data_bytes = 0
     control_bytes = 0
+    ack_sync_bytes = 0
+    hw_table_bytes = 0
     total_forwards = 0
     duplicate_msg_forwards = 0
     stale_recv_hw_forwards = 0
@@ -300,7 +305,7 @@ def simulate_policy(
     event_log: List[dict] = []
 
     def transfer_one_way(sender_idx: int, recv_idx: int, contact: ContactEvent, budget_left: int) -> int:
-        nonlocal data_bytes, control_bytes, total_forwards
+        nonlocal data_bytes, control_bytes, ack_sync_bytes, hw_table_bytes, total_forwards
         nonlocal duplicate_msg_forwards, stale_recv_hw_forwards, stale_vs_gen_forwards
         nonlocal post_hq_ack_forwards, suppressed_skips_sender, suppressed_skips_recv_hw
 
@@ -312,16 +317,24 @@ def simulate_policy(
         recv = nodes[recv_idx]
         now = contact.start_ts
 
-        # Exchange summary vector cost
+        # Exchange summary vector cost INCLUDING:
+        #  1) base framing
+        #  2) active held msg_ids (16 bytes each)
+        #  3) HQ-delivered ACK IDs synced (16 bytes each)
+        #  4) compact 10-byte/entry high-water table (revision-aware policies only)
         active_sender_ids = [
             mid for mid, e in sender.outbox.items()
             if e.demand.expires_at >= now and (not spec.use_revision_suppression or not e.suppressed)
         ]
-        sv_cost = cfg.summary_base_bytes + len(active_sender_ids) * cfg.summary_id_bytes
+        ack_cost_sv = len(sender.hq_acked) * cfg.summary_id_bytes
+        hw_cost_sv = (len(sender.highwater) * HW_ENTRY_BYTES) if spec.use_revision_suppression else 0
+        sv_cost = cfg.summary_base_bytes + len(active_sender_ids) * cfg.summary_id_bytes + ack_cost_sv + hw_cost_sv
         if sv_cost > budget_left:
             return 0
         budget_left -= sv_cost
         control_bytes += sv_cost
+        ack_sync_bytes += ack_cost_sv
+        hw_table_bytes += hw_cost_sv
 
         # Sync HQ delivery ACKs between peers
         if recv.hq_acked:
@@ -567,6 +580,8 @@ def simulate_policy(
         total_bytes=total_bytes,
         data_bytes=data_bytes,
         control_bytes=control_bytes,
+        ack_sync_bytes=ack_sync_bytes,
+        hw_table_bytes=hw_table_bytes,
         bytes_per_current_report=bytes_per_current,
         max_buffer_used=max_buf,
         tokens_conserved_ok=tokens_ok,

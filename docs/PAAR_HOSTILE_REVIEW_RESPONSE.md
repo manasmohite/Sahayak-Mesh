@@ -1,5 +1,7 @@
 # PAAR — Hostile-Review Response, Related Work & Threat Model
 
+> **Superseded Numbers Notice:** After full ACK-sync ID + 10-byte/entry high-water table byte accounting and independent per-method `L ∈ {2,4,8,16,32}` dev tuning on branch `metadata-accounting`, see **[`docs/METADATA_ACCOUNTING_REPORT.md`](METADATA_ACCOUNTING_REPORT.md)** for the authoritative updated numbers (Holm counts, byte breakdown, and Android `HighWaterCodec` wiring).
+
 This document addresses every point raised in the pre-submission hostile review of Paper 1 (**PAAR**, ICTIS Track 01, internal upload 7 January, freeze target 4 January).
 
 ## 1. Root Cause of the Stale-Traffic Bug (Resolved)

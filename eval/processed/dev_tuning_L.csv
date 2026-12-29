@@ -1,4 +1,9 @@
-initial_spray_L,num_dev_seeds,mean_critical_deadline_delivery,mean_current_version_availability,mean_bytes_per_current_report
-2,5,0.2092,0.455,4123.4
-4,5,0.2544,0.615,5744.6
-8,5,0.2814,0.69,8248.1
+stage,initial_spray_L,weights,num_dev_seeds,mean_critical_deadline_delivery,mean_current_version_availability,mean_stale_rev_vs_gen_rate,mean_total_bytes
+tune_L,2,0.5/0.3/0.2,5,0.2092,0.455,0.0244,69249.8
+tune_L,4,0.5/0.3/0.2,5,0.2544,0.615,0.04,125276.4
+tune_L,8,0.5/0.3/0.2,5,0.2814,0.69,0.0513,190467.0
+tune_L,16,0.5/0.3/0.2,5,0.2814,0.675,0.0536,230914.2
+tune_weights,8,0.5/0.3/0.2,5,0.2814,0.69,0.0513,190467.0
+tune_weights,8,0.7/0.2/0.1,5,0.2814,0.69,0.0513,190477.2
+tune_weights,8,0.3/0.5/0.2,5,0.2814,0.69,0.0537,190472.4
+tune_weights,8,0.4/0.2/0.4,5,0.2814,0.685,0.0517,190781.0

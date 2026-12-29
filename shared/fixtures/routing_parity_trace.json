@@ -1,0 +1,90 @@
+{
+  "description": "Cross-language golden forwarding parity trace executed identically by Python policies/simulator and Kotlin PaarRouter.",
+  "initial_spray_L": 8,
+  "hop_limit": 8,
+  "utility_weights": [0.5, 0.3, 0.2],
+  "nodes": {
+    "HQ": "000000000000a000",
+    "R1": "000000000000a001",
+    "F1": "000000000000a002",
+    "R2": "000000000000a003"
+  },
+  "demands": [
+    {
+      "msg_id": "10000000000000000000000000000001",
+      "origin_id": "000000000000a002",
+      "request_id": "20000000000000000000000000000001",
+      "revision": 1,
+      "kind": "UPSERT",
+      "origin_ts": 100,
+      "expires_at": 2100,
+      "urgency": 2
+    },
+    {
+      "msg_id": "10000000000000000000000000000002",
+      "origin_id": "000000000000a002",
+      "request_id": "20000000000000000000000000000002",
+      "revision": 1,
+      "kind": "UPSERT",
+      "origin_ts": 120,
+      "expires_at": 2120,
+      "urgency": 5
+    },
+    {
+      "msg_id": "10000000000000000000000000000003",
+      "origin_id": "000000000000a002",
+      "request_id": "20000000000000000000000000000001",
+      "revision": 2,
+      "kind": "CANCEL",
+      "origin_ts": 150,
+      "expires_at": 2150,
+      "urgency": 4
+    }
+  ],
+  "contacts": [
+    {"id": "c1_f1_to_r1", "ts": 200, "sender": "F1", "receiver": "R1", "is_dest": false},
+    {"id": "c2_f1_to_r2", "ts": 250, "sender": "F1", "receiver": "R2", "is_dest": false},
+    {"id": "c3_r1_to_hq", "ts": 300, "sender": "R1", "receiver": "HQ", "is_dest": true},
+    {"id": "c4_r1_to_hq_repeat", "ts": 350, "sender": "R1", "receiver": "HQ", "is_dest": true}
+  ],
+  "expected_decisions": [
+    {
+      "contact_id": "c1_f1_to_r1",
+      "ordered_msg_ids": [
+        "10000000000000000000000000000003",
+        "10000000000000000000000000000002"
+      ],
+      "tokens_granted": [4, 4],
+      "sender_tokens_after": [4, 4],
+      "suppressed_msg_id": "10000000000000000000000000000001"
+    },
+    {
+      "contact_id": "c2_f1_to_r2",
+      "ordered_msg_ids": [
+        "10000000000000000000000000000003",
+        "10000000000000000000000000000002"
+      ],
+      "tokens_granted": [2, 2],
+      "sender_tokens_after": [2, 2]
+    },
+    {
+      "contact_id": "c3_r1_to_hq",
+      "ordered_msg_ids": [
+        "10000000000000000000000000000003",
+        "10000000000000000000000000000002"
+      ],
+      "tokens_granted": [0, 0],
+      "sender_tokens_after": [4, 4]
+    },
+    {
+      "contact_id": "c4_r1_to_hq_repeat",
+      "ordered_msg_ids": [],
+      "tokens_granted": [],
+      "sender_tokens_after": []
+    }
+  ],
+  "expected_hq_highwater": {
+    "000000000000a002:20000000000000000000000000000001": 2,
+    "000000000000a002:20000000000000000000000000000002": 1
+  }
+}

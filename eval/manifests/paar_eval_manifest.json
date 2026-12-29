@@ -1,20 +1,29 @@
 {
-  "run_id": "paar-sim-v3-metadata-accounted-2026-12-29",
-  "commit": "f90cf9c081bf009aaaf668529103f2c5cfb59d35",
+  "run_id": "paar-ictis-final-causal-2026-12-29",
+  "commit": "60a7ee435566568d35de12395608f07f757b2105",
+  "contact_timing_model": "Option 1: causal completion-based atomic exchange (TRANSFER_COMPLETE at end_ts BEFORE CONTACT_START at same ts; zero causality violations)",
   "provenance": "SYNTHETIC_SIMULATOR_ONLY (cooperating trusted relays; NOT physical Android trial data)",
   "metadata_accounting": {
     "summary_base_bytes": 64,
     "held_msg_id_bytes_each": 16,
     "ack_sync_id_bytes_each": 16,
     "hw_table_bytes_per_entry": 10,
+    "routing_table_bytes_per_entry_prophet_maxprop": 8,
     "hw_table_codec": "SHA-256(origin_id:request_id)[:8] + uint16_be(revision), sorted canonically"
+  },
+  "baseline_notes": {
+    "PROPHET": "Simplified adaptation (single-HQ destination, exchanged table charged 8B/entry)",
+    "MAXPROP": "Simplified local-only adaptation (low-hop head-start + direct HQ meeting frequency; no global graph oracle)",
+    "LATEST_EDF_SPRAY": "Revision-aware Earliest-Deadline-First binary spray sharing PAAR's exact revision suppression, CANCEL tombstones, metadata accounting, and token ledger"
   },
   "threat_model": "Cooperating trusted relays; unverified malicious relay could forge a CANCEL tombstone. On Android, hw_table_b64 is sent/parsed ONLY in TRUSTED_COOPERATIVE_DEV mode.",
   "primary_metrics": [
     "current_version_availability",
     "critical_deadline_delivery"
   ],
-  "secondary_efficiency_metrics": [
+  "secondary_metrics": [
+    "cancel_timely_delivery",
+    "inapplicable_critical_rate",
     "stale_revision_vs_gen_rate",
     "total_bytes",
     "bytes_per_current_report"
@@ -31,6 +40,7 @@
     "BINARY_SPRAY_WAIT": 8,
     "PRIORITY_ONLY": 8,
     "REVISION_ONLY": 8,
+    "LATEST_EDF_SPRAY": 8,
     "PAAR": 8
   },
   "tuned_weights_per_method": {
@@ -40,11 +50,16 @@
       0.2
     ],
     "PRIORITY_ONLY": [
+      0.7,
+      0.2,
+      0.1
+    ],
+    "REVISION_ONLY": [
       0.5,
       0.3,
       0.2
     ],
-    "REVISION_ONLY": [
+    "LATEST_EDF_SPRAY": [
       0.5,
       0.3,
       0.2
@@ -55,7 +70,7 @@
       0.2
     ]
   },
-  "multiple_comparison_correction": "Holm-Bonferroni step-down across all 11 scenarios (two-sided paired sign-flip permutation, 10,000 resamples)",
+  "multiple_comparison_correction": "Holm-Bonferroni step-down per metric (11 tests) AND joint primary family (22 tests)",
   "dev_seeds": [
     9001,
     9002,
@@ -63,28 +78,29 @@
     9004,
     9005
   ],
-  "held_out_seeds": [
-    2000,
-    2001,
-    2002,
-    2003,
-    2004,
-    2005,
-    2006,
-    2007,
-    2008,
-    2009,
-    2010,
-    2011,
-    2012,
-    2013,
-    2014,
-    2015,
-    2016,
-    2017,
-    2018,
-    2019
+  "confirmation_seeds": [
+    3000,
+    3001,
+    3002,
+    3003,
+    3004,
+    3005,
+    3006,
+    3007,
+    3008,
+    3009,
+    3010,
+    3011,
+    3012,
+    3013,
+    3014,
+    3015,
+    3016,
+    3017,
+    3018,
+    3019
   ],
+  "historical_seeds_not_reused": "2000-2019",
   "policies": [
     "DIRECT",
     "EPIDEMIC",
@@ -93,6 +109,7 @@
     "MAXPROP",
     "PRIORITY_ONLY",
     "REVISION_ONLY",
+    "LATEST_EDF_SPRAY",
     "PAAR"
   ],
   "scenarios": [
@@ -108,5 +125,5 @@
     "rev_40",
     "stress_combined"
   ],
-  "total_runs": 1760
+  "total_runs": 1980
 }

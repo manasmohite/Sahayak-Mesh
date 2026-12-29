@@ -166,7 +166,15 @@ async def ingest_v2_report(request: Request):
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Invalid JSON body: {str(e)}")
 
-    hops = int(raw_body.pop("hop_count", 0)) if isinstance(raw_body, dict) and "hop_count" in raw_body else 0
+    raw_hops = raw_body.pop("hop_count", 0) if isinstance(raw_body, dict) and "hop_count" in raw_body else 0
+    if isinstance(raw_hops, bool):
+        raise HTTPException(status_code=422, detail="hop_count must be a non-negative integer")
+    try:
+        hops = int(raw_hops)
+        if str(raw_hops).strip() != str(hops) and not isinstance(raw_hops, int):
+            raise ValueError("non-integer hop_count")
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="hop_count must be a non-negative integer")
     if hops < 0:
         raise HTTPException(status_code=422, detail="hop_count must be >= 0")
 
@@ -217,7 +225,17 @@ async def ingest_fixture_v2_report(request: Request):
         raise HTTPException(status_code=400, detail=f"Invalid JSON body: {str(e)}")
 
     msg_id = raw_body.get("msg_id") if isinstance(raw_body, dict) else None
-    hops = int(raw_body.get("hop_count", 0)) if isinstance(raw_body, dict) else 0
+    raw_hops = raw_body.get("hop_count", 0) if isinstance(raw_body, dict) else 0
+    if isinstance(raw_hops, bool):
+        raise HTTPException(status_code=422, detail="hop_count must be a non-negative integer")
+    try:
+        hops = int(raw_hops)
+        if str(raw_hops).strip() != str(hops) and not isinstance(raw_hops, int):
+            raise ValueError("non-integer hop_count")
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="hop_count must be a non-negative integer")
+    if hops < 0:
+        raise HTTPException(status_code=422, detail="hop_count must be >= 0")
     report_payload = raw_body.get("report") if isinstance(raw_body, dict) else None
     if not isinstance(msg_id, str) or len(msg_id) != 32 or not isinstance(report_payload, dict):
         raise HTTPException(status_code=422, detail="Expected {msg_id (32 hex), hop_count (int), report (ReportV2Model)}")

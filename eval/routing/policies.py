@@ -1,4 +1,13 @@
-"""Shared policy specifications for the PAAR discrete-event simulator."""
+"""Shared policy specifications for the PAAR discrete-event simulator.
+
+Note on literature baselines:
+- PROPHET and MAXPROP are explicitly labeled *simplified adaptations* (single-HQ
+  destination, contact-level table exchange charged via routing_table_bytes) rather
+  than full faithful protocol reproductions.
+- LATEST_EDF_SPRAY is a deliberately strong revision-aware earliest-deadline-first
+  baseline sharing PAAR's exact revision suppression, CANCEL tombstones, metadata
+  accounting, and conserved binary spray tokens.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,6 +21,7 @@ PolicyName = Literal[
     "MAXPROP",
     "PRIORITY_ONLY",
     "REVISION_ONLY",
+    "LATEST_EDF_SPRAY",
     "PAAR",
 ]
 
@@ -23,10 +33,11 @@ ALL_POLICIES: Tuple[PolicyName, ...] = (
     "MAXPROP",
     "PRIORITY_ONLY",
     "REVISION_ONLY",
+    "LATEST_EDF_SPRAY",
     "PAAR",
 )
 
-# Default utility weights (frozen after dev-seed tuning; mirrored in Kotlin RoutingPolicy)
+# Default utility weights (mirrored in Kotlin RoutingPolicy)
 DEFAULT_UTILITY_WEIGHTS: Tuple[float, float, float] = (0.5, 0.3, 0.2)
 
 
@@ -37,7 +48,7 @@ class PolicySpec:
     use_spray_tokens: bool
     use_priority_ranking: bool
     use_revision_suppression: bool
-    ranking_mode: Literal["fifo", "utility", "prophet", "maxprop"] = "fifo"
+    ranking_mode: Literal["fifo", "utility", "edf", "prophet", "maxprop"] = "fifo"
 
 
 POLICY_SPECS: Dict[PolicyName, PolicySpec] = {
@@ -48,6 +59,7 @@ POLICY_SPECS: Dict[PolicyName, PolicySpec] = {
     "MAXPROP": PolicySpec("MAXPROP", allow_relay=True, use_spray_tokens=False, use_priority_ranking=False, use_revision_suppression=False, ranking_mode="maxprop"),
     "PRIORITY_ONLY": PolicySpec("PRIORITY_ONLY", allow_relay=True, use_spray_tokens=True, use_priority_ranking=True, use_revision_suppression=False, ranking_mode="utility"),
     "REVISION_ONLY": PolicySpec("REVISION_ONLY", allow_relay=True, use_spray_tokens=True, use_priority_ranking=False, use_revision_suppression=True, ranking_mode="fifo"),
+    "LATEST_EDF_SPRAY": PolicySpec("LATEST_EDF_SPRAY", allow_relay=True, use_spray_tokens=True, use_priority_ranking=False, use_revision_suppression=True, ranking_mode="edf"),
     "PAAR": PolicySpec("PAAR", allow_relay=True, use_spray_tokens=True, use_priority_ranking=True, use_revision_suppression=True, ranking_mode="utility"),
 }
 

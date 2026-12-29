@@ -1,15 +1,24 @@
-"""Deterministic discrete-event DTN simulator for PAAR and baseline policies.
+"""Causal completion-based discrete-event DTN simulator for PAAR and baselines.
 
-Baselines included under identical TTL, buffer cap, hop limit, contact byte budget,
-summary-vector overhead, and ACK overhead:
-- DIRECT
-- EPIDEMIC
-- BINARY_SPRAY_WAIT (primary comparison baseline)
-- PROPHET (Lindgren et al., delivery predictability forwarding)
-- MAXPROP (Burgess et al., path-cost + hop-count priority & eviction)
-- PRIORITY_ONLY (utility + spray tokens, no relay revision suppression)
-- REVISION_ONLY (revision suppression + spray tokens, FIFO ordering)
-- PAAR (utility + revision suppression + conserved binary spray tokens)
+Contact-timing semantics (Option 1 — strictly causal):
+- Event ordering at equal timestamps:
+    0 = DEMAND_GENERATED  (origin_ts)
+    1 = TRANSFER_COMPLETE (end_ts — completes BEFORE any CONTACT_START at same t)
+    2 = CONTACT_START     (start_ts)
+- At CONTACT_START:
+    * Metadata exchanges consume contact capacity (base framing + held msg_ids
+      + ACK IDs + 10B/entry HW table for revision-aware policies + 8B/entry routing
+      table for PRoPHET/MaxProp simplified adaptations).
+    * Eligible transfers are selected strictly from state committed BEFORE start_ts.
+    * Spray tokens are atomically RESERVED (debited from spendable tokens and held
+      in `in_flight_grants`) until TRANSFER_COMPLETE at end_ts.
+- At TRANSFER_COMPLETE (end_ts):
+    * Packets still non-expired commit into receiver state (or HQ sink state).
+    * Granted tokens transfer from `in_flight_grants` to receiver spendable tokens
+      (or return to sender if cooperative receiver rejects, e.g., buffer full).
+    * HQ ACK knowledge propagates back to sender ONLY upon completion at end_ts.
+- Therefore, a packet received in a contact [50, 100] CANNOT be forwarded in an
+  overlapping contact [70, 80]. `causality_violations` is audited and asserted == 0.
 
 Threat-model note: Simulation assumes cooperating trusted relays. Without verified
 cryptographic origin signatures, a malicious relay could forge a CANCEL revision.
@@ -30,11 +39,12 @@ from eval.routing.policies import (
 )
 from eval.routing.trace_generator import ContactEvent, DemandEvent, SimulationTrace
 
-# PRoPHET standard parameters (RFC 6693 defaults)
+# PRoPHET standard RFC 6693 defaults (simplified adaptation)
 PROPHET_P_INIT = 0.75
 PROPHET_BETA = 0.25
 PROPHET_GAMMA = 0.98
 PROPHET_AGE_UNIT_SEC = 60.0
+ROUTING_TABLE_ENTRY_BYTES = 8  # compact (node_id + quantized score) per exchanged table entry
 
 
 @dataclass
@@ -44,6 +54,31 @@ class BufferedEntry:
     tokens_remaining: int
     suppressed: bool
     inserted_ts: int
+    available_from_ts: int  # causal timestamp when packet became ready to forward
+
+
+@dataclass
+class PendingTransfer:
+    contact: ContactEvent
+    sender_idx: int
+    recv_idx: int
+    demand: DemandEvent
+    next_hop_count: int
+    grant_tokens: int
+    is_dest: bool
+    is_stale_recv_hw_at_start: bool
+    is_stale_vs_gen_at_start: bool
+    is_post_hq_ack_at_start: bool
+    is_dup_at_start: bool
+
+
+@dataclass
+class PendingAckSync:
+    sender_idx: int
+    recv_idx: int
+    acked_ids: Set[str]
+    prophet_snapshot: Optional[Dict[int, float]]
+    maxprop_peer_idx: Optional[int]
 
 
 @dataclass
@@ -66,6 +101,12 @@ class RunMetrics:
     current_keys_delivered: int
     current_version_availability: float
     zero_current_flag: int
+    # Cancellation & applicability metrics (P1-B)
+    cancel_total: int
+    cancel_on_time: int
+    cancel_timely_delivery: Optional[float]
+    inapplicable_critical_deliveries: int
+    inapplicable_critical_rate: Optional[float]
     # Secondary delivery metrics
     routine_total: int
     routine_on_time: int
@@ -75,7 +116,7 @@ class RunMetrics:
     undelivered_msgs_fraction: float
     p50_latency_sec: Optional[float]
     p95_latency_sec: Optional[float]
-    # Disaggregated forwarding & waste metrics (fixes prior conflated metric!)
+    # Disaggregated forwarding & waste metrics
     total_forwards: int
     duplicate_msg_forwards: int
     stale_recv_hw_forwards: int
@@ -85,14 +126,16 @@ class RunMetrics:
     post_hq_ack_rate: Optional[float]
     suppressed_skips_sender: int
     suppressed_skips_recv_hw: int
-    # Communication cost metrics (raw totals always reported alongside ratio!)
+    # Communication cost ledger
     total_bytes: int
     data_bytes: int
     control_bytes: int
     ack_sync_bytes: int
     hw_table_bytes: int
+    routing_table_bytes: int
     bytes_per_current_report: Optional[float]
     max_buffer_used: int
+    causality_violations: int
     tokens_conserved_ok: bool
 
 
@@ -118,18 +161,17 @@ class NodeState:
         self.highwater: Dict[Tuple[str, str], Tuple[int, str, str]] = {}
         self.hq_acked: Set[str] = set()
         self.max_buffer_used = 0
-        # PRoPHET delivery predictability table: dest_node -> P in [0, 1]
+        # Simplified PRoPHET predictability table (local only)
         self.predictability: Dict[int, float] = {}
         self.last_pred_age_ts: int = 0
-        # MaxProp meeting counts: peer_node -> float (exponentially normalized)
+        # Simplified MaxProp local encounter frequency table (no global oracle!)
         self.meeting_freq: Dict[int, float] = {}
 
     def age_predictabilities(self, now_sec: int) -> None:
         dt = now_sec - self.last_pred_age_ts
         if dt <= 0:
             return
-        k = dt / PROPHET_AGE_UNIT_SEC
-        factor = PROPHET_GAMMA ** k
+        factor = PROPHET_GAMMA ** (dt / PROPHET_AGE_UNIT_SEC)
         for dest in list(self.predictability.keys()):
             self.predictability[dest] *= factor
         self.last_pred_age_ts = now_sec
@@ -160,14 +202,12 @@ class NodeState:
         incoming_is_cancel: bool,
         maxprop_mode: bool = False,
     ) -> None:
-        # 1. Evict expired messages first; retain high-water metadata
         expired = [mid for mid, e in self.outbox.items() if e.demand.expires_at < now_sec]
         for mid in expired:
             del self.outbox[mid]
         if len(self.outbox) < self.buffer_capacity:
             return
 
-        # 2. Evict suppressed messages first (only present in revision-aware policies)
         suppressed = sorted(
             [e for e in self.outbox.values() if e.suppressed],
             key=lambda e: (e.inserted_ts, e.demand.msg_id),
@@ -177,9 +217,8 @@ class NodeState:
                 return
             del self.outbox[e.demand.msg_id]
 
-        # 3. Policy eviction
         if maxprop_mode:
-            # MaxProp drops highest hop-count packets first (oldest tie-break)
+            # Simplified MaxProp: evict highest hop-count packets first (oldest tie-break)
             candidates = sorted(
                 list(self.outbox.values()),
                 key=lambda e: (-e.hop_count, e.inserted_ts, e.demand.msg_id),
@@ -237,6 +276,7 @@ class NodeState:
             tokens_remaining=max(0, initial_tokens),
             suppressed=False,
             inserted_ts=now_sec,
+            available_from_ts=now_sec,
         )
         if hw is None or demand.revision > hw[0]:
             self.highwater[key] = (demand.revision, demand.kind, mid)
@@ -244,27 +284,6 @@ class NodeState:
         if len(self.outbox) > self.max_buffer_used:
             self.max_buffer_used = len(self.outbox)
         return True
-
-
-def _maxprop_hq_cost(nodes: List[NodeState], src_idx: int, hq_idx: int) -> float:
-    """Shortest path cost from src_idx to hq_idx using edge weight (1 - f(u,v))."""
-    if src_idx == hq_idx:
-        return 0.0
-    dist: Dict[int, float] = {src_idx: 0.0}
-    pq: List[Tuple[float, int]] = [(0.0, src_idx)]
-    while pq:
-        cost, u = heapq.heappop(pq)
-        if u == hq_idx:
-            return cost
-        if cost > dist.get(u, math.inf):
-            continue
-        for v, prob in nodes[u].meeting_freq.items():
-            w = max(0.0, 1.0 - prob)
-            nc = cost + w
-            if nc < dist.get(v, math.inf):
-                dist[v] = nc
-                heapq.heappush(pq, (nc, v))
-    return math.inf
 
 
 def simulate_policy(
@@ -278,23 +297,37 @@ def simulate_policy(
     n = cfg.num_nodes
     hq = trace.hq_node
     nodes = [NodeState(i, cfg.buffer_capacity) for i in range(n)]
+
+    # Distinct HQ application sink state (independent of relay outbox eviction!)
+    hq_seen: Set[str] = set()
     hq_highwater: Dict[Tuple[str, str], int] = {}
     hq_delivered_at: Dict[str, int] = {}
     hq_acked_global: Set[str] = set()
+    hq_inapplicable_critical = 0
+
     latest_generated: Dict[Tuple[str, str], DemandEvent] = {}
     latest_gen_rev_at_time: Dict[Tuple[str, str], int] = {}
     generated_demands: Dict[str, DemandEvent] = {}
 
+    # Reserved spray grants currently in flight across active contacts: msg_id -> total reserved
+    in_flight_grants: Dict[str, int] = {}
+
+    # Event priority queue: (timestamp, kind_order, tie_id, payload)
+    # 0 = DEMAND_GENERATED, 1 = TRANSFER_COMPLETE (before starts at same ts!), 2 = CONTACT_START
     events: List[Tuple[int, int, int, object]] = []
-    for idx, d in enumerate(trace.demands):
-        heapq.heappush(events, (d.origin_ts, 0, idx, d))
+    next_tie_id = 0
+    for d in trace.demands:
+        heapq.heappush(events, (d.origin_ts, 0, next_tie_id, d))
+        next_tie_id += 1
     for c in trace.contacts:
-        heapq.heappush(events, (c.start_ts, 1, c.contact_id, c))
+        heapq.heappush(events, (c.start_ts, 2, next_tie_id, c))
+        next_tie_id += 1
 
     data_bytes = 0
     control_bytes = 0
     ack_sync_bytes = 0
     hw_table_bytes = 0
+    routing_table_bytes = 0
     total_forwards = 0
     duplicate_msg_forwards = 0
     stale_recv_hw_forwards = 0
@@ -302,12 +335,38 @@ def simulate_policy(
     post_hq_ack_forwards = 0
     suppressed_skips_sender = 0
     suppressed_skips_recv_hw = 0
+    causality_violations = 0
+    tokens_ok = True
     event_log: List[dict] = []
 
-    def transfer_one_way(sender_idx: int, recv_idx: int, contact: ContactEvent, budget_left: int) -> int:
-        nonlocal data_bytes, control_bytes, ack_sync_bytes, hw_table_bytes, total_forwards
-        nonlocal duplicate_msg_forwards, stale_recv_hw_forwards, stale_vs_gen_forwards
-        nonlocal post_hq_ack_forwards, suppressed_skips_sender, suppressed_skips_recv_hw
+    def check_token_invariant() -> None:
+        nonlocal tokens_ok
+        if not spec.use_spray_tokens or not tokens_ok:
+            return
+        for mid in generated_demands:
+            spendable = sum(
+                node.outbox[mid].tokens_remaining
+                for idx, node in enumerate(nodes)
+                if idx != hq and mid in node.outbox
+            )
+            reserved = in_flight_grants.get(mid, 0)
+            if spendable + reserved > cfg.initial_spray_L:
+                tokens_ok = False
+                return
+
+    def start_one_way(
+        sender_idx: int,
+        recv_idx: int,
+        contact: ContactEvent,
+        budget_left: int,
+        pending_tx_list: List[PendingTransfer],
+        pending_ack_list: List[PendingAckSync],
+        prophet_snap_sender: Optional[Dict[int, float]],
+    ) -> int:
+        nonlocal data_bytes, control_bytes, ack_sync_bytes, hw_table_bytes, routing_table_bytes
+        nonlocal total_forwards, duplicate_msg_forwards, stale_recv_hw_forwards
+        nonlocal stale_vs_gen_forwards, post_hq_ack_forwards
+        nonlocal suppressed_skips_sender, suppressed_skips_recv_hw, causality_violations
 
         is_dest = recv_idx == hq
         if not spec.allow_relay and not is_dest:
@@ -317,52 +376,62 @@ def simulate_policy(
         recv = nodes[recv_idx]
         now = contact.start_ts
 
-        # Exchange summary vector cost INCLUDING:
-        #  1) base framing
-        #  2) active held msg_ids (16 bytes each)
-        #  3) HQ-delivered ACK IDs synced (16 bytes each)
-        #  4) compact 10-byte/entry high-water table (revision-aware policies only)
         active_sender_ids = [
             mid for mid, e in sender.outbox.items()
             if e.demand.expires_at >= now and (not spec.use_revision_suppression or not e.suppressed)
         ]
-        ack_cost_sv = len(sender.hq_acked) * cfg.summary_id_bytes
+        ack_ids_to_sync = set(hq_acked_global & sender.hq_acked) if sender_idx == hq else set(sender.hq_acked)
+        if sender_idx == hq:
+            ack_ids_to_sync = set(hq_seen)
+        ack_cost_sv = len(ack_ids_to_sync) * cfg.summary_id_bytes
         hw_cost_sv = (len(sender.highwater) * HW_ENTRY_BYTES) if spec.use_revision_suppression else 0
-        sv_cost = cfg.summary_base_bytes + len(active_sender_ids) * cfg.summary_id_bytes + ack_cost_sv + hw_cost_sv
+
+        rt_cost_sv = 0
+        if spec.ranking_mode == "prophet" and prophet_snap_sender is not None:
+            rt_cost_sv = len(prophet_snap_sender) * ROUTING_TABLE_ENTRY_BYTES
+        elif spec.ranking_mode == "maxprop":
+            rt_cost_sv = len(sender.meeting_freq) * ROUTING_TABLE_ENTRY_BYTES
+
+        sv_cost = cfg.summary_base_bytes + len(active_sender_ids) * cfg.summary_id_bytes + ack_cost_sv + hw_cost_sv + rt_cost_sv
         if sv_cost > budget_left:
             return 0
         budget_left -= sv_cost
         control_bytes += sv_cost
         ack_sync_bytes += ack_cost_sv
         hw_table_bytes += hw_cost_sv
+        routing_table_bytes += rt_cost_sv
 
-        # Sync HQ delivery ACKs between peers
-        if recv.hq_acked:
-            sender.hq_acked.update(recv.hq_acked)
-        if sender.hq_acked:
-            recv.hq_acked.update(sender.hq_acked)
+        # Schedule ACK / routing-table metadata delivery at contact END (causal!)
+        pending_ack_list.append(
+            PendingAckSync(
+                sender_idx=sender_idx,
+                recv_idx=recv_idx,
+                acked_ids=ack_ids_to_sync,
+                prophet_snapshot=prophet_snap_sender,
+                maxprop_peer_idx=sender_idx if spec.ranking_mode == "maxprop" else None,
+            )
+        )
 
-        # PRoPHET forwarding gate: only forward to relay with strictly higher HQ predictability
+        # Simplified PRoPHET forwarding gate using pre-contact predictability
         if spec.ranking_mode == "prophet" and not is_dest:
             sender.age_predictabilities(now)
             recv.age_predictabilities(now)
-            p_sender_hq = sender.predictability.get(hq, 0.0)
-            p_recv_hq = recv.predictability.get(hq, 0.0)
-            if p_recv_hq <= p_sender_hq:
+            if recv.predictability.get(hq, 0.0) <= sender.predictability.get(hq, 0.0):
                 return budget_left
 
-        # MaxProp receiver path cost (cached per contact direction)
-        maxprop_rank_key = 0.0
-        if spec.ranking_mode == "maxprop" and not is_dest:
-            maxprop_rank_key = _maxprop_hq_cost(nodes, recv_idx, hq)
+        # Check receiver known state (for destination sink, use hq_seen/hq_highwater)
+        recv_seen_view = hq_seen if is_dest else recv.seen
+        recv_hw_view = hq_highwater if is_dest else {k: v[0] for k, v in recv.highwater.items()}
 
-        # Build eligible candidates
-        candidates: List[Tuple[float, int, str, BufferedEntry]] = []
+        candidates: List[Tuple[tuple, BufferedEntry]] = []
         for mid, entry in sender.outbox.items():
             d = entry.demand
+            if entry.available_from_ts > now:
+                causality_violations += 1
+                continue
             if d.expires_at < now:
                 continue
-            if mid in sender.hq_acked or mid in recv.seen:
+            if mid in sender.hq_acked or mid in recv_seen_view:
                 continue
             if entry.hop_count >= cfg.hop_limit:
                 continue
@@ -371,8 +440,8 @@ def simulate_policy(
                     suppressed_skips_sender += 1
                     continue
                 key = (d.origin_id, d.request_id)
-                r_hw = recv.highwater.get(key)
-                if r_hw is not None and d.revision <= r_hw[0]:
+                r_rev = recv_hw_view.get(key)
+                if r_rev is not None and d.revision <= r_rev:
                     suppressed_skips_recv_hw += 1
                     continue
             if spec.use_spray_tokens and not is_dest and entry.tokens_remaining <= 1:
@@ -382,25 +451,30 @@ def simulate_policy(
                 u = compute_utility(
                     d.urgency, d.revision, d.kind, d.origin_ts, d.expires_at, now, weights=utility_weights
                 )
-                candidates.append((-u, d.origin_ts, mid, entry))
+                rank_key: tuple = (-u, d.origin_ts, mid)
+            elif spec.ranking_mode == "edf":
+                # Revision-aware Earliest Deadline First (tie-break: higher urgency, older origin, msg_id)
+                rank_key = (d.deadline_ts, -d.urgency, d.origin_ts, mid)
             elif spec.ranking_mode == "maxprop":
-                # Lower hop count first, then lower estimated HQ path cost
-                candidates.append((entry.hop_count + 0.01 * min(maxprop_rank_key, 99.0), d.origin_ts, mid, entry))
+                # Simplified MaxProp local-only ranking: low hop-count head-start, then higher direct HQ freq
+                rank_key = (entry.hop_count, -recv.meeting_freq.get(hq, 0.0), d.origin_ts, mid)
             else:
-                candidates.append((0.0, d.origin_ts, mid, entry))
+                rank_key = (d.origin_ts, mid)
+            candidates.append((rank_key, entry))
 
-        candidates.sort(key=lambda x: (x[0], x[1], x[2]))
+        candidates.sort(key=lambda x: x[0])
 
-        for _, _, mid, entry in candidates:
+        for _, entry in candidates:
             d = entry.demand
+            mid = d.msg_id
             pkt_cost = d.size_bytes + cfg.control_overhead_bytes
             ack_cost = cfg.ack_bytes
             if pkt_cost + ack_cost > budget_left:
                 continue
 
             key = (d.origin_id, d.request_id)
-            is_dup = mid in recv.seen
-            is_stale_recv_hw = (key in recv.highwater) and (d.revision <= recv.highwater[key][0])
+            is_dup = mid in recv_seen_view
+            is_stale_recv_hw = (key in recv_hw_view) and (d.revision <= recv_hw_view[key])
             is_stale_vs_gen = d.revision < latest_gen_rev_at_time.get(key, d.revision)
             is_post_hq_ack = mid in hq_acked_global
 
@@ -408,7 +482,9 @@ def simulate_policy(
                 grant = entry.tokens_remaining // 2
                 if grant < 1:
                     continue
+                # Atomically reserve grant BEFORE completion!
                 entry.tokens_remaining -= grant
+                in_flight_grants[mid] = in_flight_grants.get(mid, 0) + grant
             else:
                 grant = 0
 
@@ -425,46 +501,30 @@ def simulate_policy(
             if is_post_hq_ack:
                 post_hq_ack_forwards += 1
 
-            accepted = recv.insert(
-                demand=d,
-                hop_count=entry.hop_count + 1,
-                initial_tokens=grant if spec.use_spray_tokens else 0,
-                now_sec=now,
-                suppress_older=spec.use_revision_suppression or is_dest,
-                maxprop_mode=(spec.ranking_mode == "maxprop"),
+            pending_tx_list.append(
+                PendingTransfer(
+                    contact=contact,
+                    sender_idx=sender_idx,
+                    recv_idx=recv_idx,
+                    demand=d,
+                    next_hop_count=entry.hop_count + 1,
+                    grant_tokens=grant,
+                    is_dest=is_dest,
+                    is_stale_recv_hw_at_start=is_stale_recv_hw,
+                    is_stale_vs_gen_at_start=is_stale_vs_gen,
+                    is_post_hq_ack_at_start=is_post_hq_ack,
+                    is_dup_at_start=is_dup,
+                )
             )
-
-            if is_dest and accepted:
-                hq_delivered_at.setdefault(mid, contact.end_ts)
-                hq_acked_global.add(mid)
-                sender.hq_acked.add(mid)
-                recv.hq_acked.add(mid)
-                prev_hq = hq_highwater.get(key)
-                if prev_hq is None or d.revision > prev_hq:
-                    hq_highwater[key] = d.revision
-                if record_events and len(event_log) < 2000:
-                    event_log.append({
-                        "ts": contact.end_ts,
-                        "policy": policy_name,
-                        "event": "hq_delivered",
-                        "msg_id": mid,
-                        "request_id": d.request_id,
-                        "revision": d.revision,
-                        "kind": d.kind,
-                        "hops": entry.hop_count + 1,
-                        "latency_sec": contact.end_ts - d.origin_ts,
-                        "is_critical": d.is_critical,
-                    })
-            elif not accepted and spec.use_spray_tokens and not is_dest:
-                entry.tokens_remaining += grant
-
         return budget_left
 
     while events:
         ts, kind_ord, _, obj = heapq.heappop(events)
         if ts > cfg.checkpoint_sec:
             break
+
         if kind_ord == 0:
+            # DEMAND_GENERATED
             d: DemandEvent = obj  # type: ignore[assignment]
             generated_demands[d.msg_id] = d
             key = (d.origin_id, d.request_id)
@@ -481,41 +541,104 @@ def simulate_policy(
                 suppress_older=spec.use_revision_suppression,
                 maxprop_mode=(spec.ranking_mode == "maxprop"),
             )
+            check_token_invariant()
+
+        elif kind_ord == 1:
+            # TRANSFER_COMPLETE (executes at contact end_ts BEFORE new CONTACT_START at same ts!)
+            tx_list, ack_list = obj  # type: ignore[misc]
+            for a in ack_list:
+                if a.acked_ids and a.recv_idx != hq:
+                    nodes[a.recv_idx].hq_acked.update(a.acked_ids)
+                if spec.ranking_mode == "prophet" and a.prophet_snapshot is not None:
+                    nodes[a.recv_idx].update_prophet_encounter(a.sender_idx, a.prophet_snapshot, ts)
+                elif spec.ranking_mode == "maxprop" and a.maxprop_peer_idx is not None:
+                    nodes[a.recv_idx].update_maxprop_encounter(a.maxprop_peer_idx)
+
+            for tx in tx_list:
+                d = tx.demand
+                mid = d.msg_id
+                key = (d.origin_id, d.request_id)
+                if tx.grant_tokens > 0:
+                    in_flight_grants[mid] = max(0, in_flight_grants.get(mid, 0) - tx.grant_tokens)
+
+                # Ignore if expired before completion
+                if d.expires_at < ts:
+                    if tx.grant_tokens > 0 and mid in nodes[tx.sender_idx].outbox:
+                        nodes[tx.sender_idx].outbox[mid].tokens_remaining += tx.grant_tokens
+                    continue
+
+                if tx.is_dest:
+                    # Distinct HQ sink state — immune to relay buffer eviction
+                    if mid not in hq_seen:
+                        hq_seen.add(mid)
+                        prev_hq = hq_highwater.get(key)
+                        if prev_hq is None or d.revision > prev_hq:
+                            hq_highwater[key] = d.revision
+                        hq_delivered_at.setdefault(mid, ts)
+                        hq_acked_global.add(mid)
+                        # Sender learns ACK upon completion of this contact
+                        nodes[tx.sender_idx].hq_acked.add(mid)
+                        if d.is_critical and d.revision < latest_gen_rev_at_time.get(key, d.revision):
+                            hq_inapplicable_critical += 1
+                        if record_events and len(event_log) < 2000:
+                            event_log.append({
+                                "ts": ts,
+                                "policy": policy_name,
+                                "event": "hq_delivered",
+                                "msg_id": mid,
+                                "request_id": d.request_id,
+                                "revision": d.revision,
+                                "kind": d.kind,
+                                "hops": tx.next_hop_count,
+                                "latency_sec": ts - d.origin_ts,
+                                "is_critical": d.is_critical,
+                            })
+                    else:
+                        nodes[tx.sender_idx].hq_acked.add(mid)
+                else:
+                    accepted = nodes[tx.recv_idx].insert(
+                        demand=d,
+                        hop_count=tx.next_hop_count,
+                        initial_tokens=tx.grant_tokens if spec.use_spray_tokens else 0,
+                        now_sec=ts,
+                        suppress_older=spec.use_revision_suppression,
+                        maxprop_mode=(spec.ranking_mode == "maxprop"),
+                    )
+                    if not accepted and tx.grant_tokens > 0 and mid in nodes[tx.sender_idx].outbox:
+                        nodes[tx.sender_idx].outbox[mid].tokens_remaining += tx.grant_tokens
+            check_token_invariant()
+
         else:
+            # CONTACT_START (selects strictly from pre-existing committed state; commits at end_ts!)
             c: ContactEvent = obj  # type: ignore[assignment]
-            # Update PRoPHET / MaxProp encounter metadata symmetrically on contact
+            snap_a = None
+            snap_b = None
             if spec.ranking_mode == "prophet":
                 nodes[c.node_a].age_predictabilities(c.start_ts)
                 nodes[c.node_b].age_predictabilities(c.start_ts)
                 snap_a = dict(nodes[c.node_a].predictability)
                 snap_b = dict(nodes[c.node_b].predictability)
-                nodes[c.node_a].update_prophet_encounter(c.node_b, snap_b, c.start_ts)
-                nodes[c.node_b].update_prophet_encounter(c.node_a, snap_a, c.start_ts)
-            elif spec.ranking_mode == "maxprop":
-                nodes[c.node_a].update_maxprop_encounter(c.node_b)
-                nodes[c.node_b].update_maxprop_encounter(c.node_a)
 
+            tx_list: List[PendingTransfer] = []
+            ack_list: List[PendingAckSync] = []
             half_cap = c.capacity_bytes // 2
-            left_ab = transfer_one_way(c.node_a, c.node_b, c, half_cap)
-            transfer_one_way(c.node_b, c.node_a, c, c.capacity_bytes - half_cap + left_ab)
+            left_ab = start_one_way(c.node_a, c.node_b, c, half_cap, tx_list, ack_list, snap_a)
+            start_one_way(c.node_b, c.node_a, c, c.capacity_bytes - half_cap + left_ab, tx_list, ack_list, snap_b)
 
-    # Strict token conservation check for spray-based policies
-    tokens_ok = True
-    if spec.use_spray_tokens:
-        for mid in generated_demands:
-            held_sum = sum(
-                node.outbox[mid].tokens_remaining
-                for idx, node in enumerate(nodes)
-                if idx != hq and mid in node.outbox
-            )
-            if held_sum > cfg.initial_spray_L:
-                tokens_ok = False
-                break
+            # Schedule completion at end_ts (never beyond checkpoint if we only count receipts by T)
+            heapq.heappush(events, (c.end_ts, 1, next_tie_id, (tx_list, ack_list)))
+            next_tie_id += 1
+            check_token_invariant()
+
+    # Final conservation sanity check
+    check_token_invariant()
 
     critical_total = 0
     critical_on_time = 0
     routine_total = 0
     routine_on_time = 0
+    cancel_total = 0
+    cancel_on_time = 0
     latencies: List[float] = []
     delivered_msgs = 0
 
@@ -524,6 +647,10 @@ def simulate_policy(
         if deliv_ts is not None:
             delivered_msgs += 1
             latencies.append(float(deliv_ts - d.origin_ts))
+        if d.kind == "CANCEL":
+            cancel_total += 1
+            if deliv_ts is not None and deliv_ts <= d.deadline_ts:
+                cancel_on_time += 1
         if d.is_critical:
             critical_total += 1
             if deliv_ts is not None and deliv_ts <= d.deadline_ts:
@@ -537,6 +664,10 @@ def simulate_policy(
     current_keys_delivered = sum(
         1 for key, latest_d in latest_generated.items()
         if hq_highwater.get(key) == latest_d.revision
+    )
+    crit_delivered_count = sum(
+        1 for mid, d in generated_demands.items()
+        if d.is_critical and mid in hq_delivered_at
     )
     total_bytes = data_bytes + control_bytes
     bytes_per_current = (total_bytes / current_keys_delivered) if current_keys_delivered > 0 else None
@@ -560,6 +691,11 @@ def simulate_policy(
         current_keys_delivered=current_keys_delivered,
         current_version_availability=(current_keys_delivered / total_keys) if total_keys else 0.0,
         zero_current_flag=1 if current_keys_delivered == 0 else 0,
+        cancel_total=cancel_total,
+        cancel_on_time=cancel_on_time,
+        cancel_timely_delivery=(cancel_on_time / cancel_total) if cancel_total else None,
+        inapplicable_critical_deliveries=hq_inapplicable_critical,
+        inapplicable_critical_rate=(hq_inapplicable_critical / crit_delivered_count) if crit_delivered_count else None,
         routine_total=routine_total,
         routine_on_time=routine_on_time,
         routine_deadline_delivery=(routine_on_time / routine_total) if routine_total else 0.0,
@@ -582,8 +718,10 @@ def simulate_policy(
         control_bytes=control_bytes,
         ack_sync_bytes=ack_sync_bytes,
         hw_table_bytes=hw_table_bytes,
+        routing_table_bytes=routing_table_bytes,
         bytes_per_current_report=bytes_per_current,
         max_buffer_used=max_buf,
+        causality_violations=causality_violations,
         tokens_conserved_ok=tokens_ok,
     )
     return metrics, event_log

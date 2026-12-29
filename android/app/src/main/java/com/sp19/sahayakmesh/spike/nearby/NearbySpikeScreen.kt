@@ -197,34 +197,56 @@ fun NearbySpikeScreen(manager: NearbySpikeManager) {
         Spacer(modifier = Modifier.height(12.dp))
 
         // Live Log Stream
-        Text("Peer Event & Packet Log", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        Spacer(modifier = Modifier.height(4.dp))
-        Card(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            shape = RoundedCornerShape(8.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E))
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xFF141B1A)
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(8.dp),
-                reverseLayout = true
-            ) {
-                items(logs) { logLine ->
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF1E2927))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = logLine,
-                        color = when {
-                            logLine.contains("★") -> Color(0xFF69F0AE)
-                            logLine.contains("Connected") -> Color(0xFF40C4FF)
-                            logLine.contains("failed") || logLine.contains("error") -> Color(0xFFFF5252)
-                            else -> Color(0xFFE0E0E0)
-                        },
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(vertical = 1.dp)
+                        text = "PEER & PACKET LOG",
+                        color = Color(0xFF80CBC4),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
                     )
+                    Text(
+                        text = "${logs.size} events",
+                        color = Color(0xFF90A4AE),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp),
+                    reverseLayout = true
+                ) {
+                    items(logs) { logLine ->
+                        Text(
+                            text = logLine,
+                            color = when {
+                                logLine.contains("★") -> Color(0xFF69F0AE)
+                                logLine.contains("Connected") -> Color(0xFF40C4FF)
+                                logLine.contains("failed") || logLine.contains("error") -> Color(0xFFFF8A80)
+                                else -> Color(0xFFDCE4E2)
+                            },
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(vertical = 1.dp)
+                        )
+                    }
                 }
             }
         }

@@ -244,6 +244,6 @@ class NearbySpikeManager(private val context: Context) {
             connectionsClient.sendPayload(peer, payload)
         }
         _packetsSentCount.value += 1
-        appendLog("Forwarded packet ${packet.msgId} (hop=${packet.hopCount}) to $peer")
+        appendLog("Forwarded packet ${packet.msgId} (hop=${packet.hopCount}) to ${peers.size} peer(s): ${peers.joinToString(", ")}")
     }
 }

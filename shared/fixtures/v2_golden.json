@@ -1,0 +1,115 @@
+{
+  "upsert_report_v2": {
+    "protocol_ver": 2,
+    "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+    "origin_id": "a1b2c3d4e5f60718",
+    "revision": 1,
+    "kind": "UPSERT",
+    "origin_ts": 1798500000,
+    "expires_at": 1798759200,
+    "as_of_ts": 1798500000,
+    "sh": "S2",
+    "res": "FOOD_PACK",
+    "unit": "PACK",
+    "qty": 25,
+    "urg": 4,
+    "ppl": 120,
+    "loc": [18.5204, 73.8567],
+    "note": "flooded shelter food request"
+  },
+  "revised_upsert_report_v2": {
+    "protocol_ver": 2,
+    "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+    "origin_id": "a1b2c3d4e5f60718",
+    "revision": 2,
+    "kind": "UPSERT",
+    "origin_ts": 1798500300,
+    "expires_at": 1798759500,
+    "as_of_ts": 1798500300,
+    "sh": "S2",
+    "res": "FOOD_PACK",
+    "unit": "PACK",
+    "qty": 40,
+    "urg": 5,
+    "ppl": 180,
+    "loc": [18.5204, 73.8567],
+    "note": "additional evacuees arrived"
+  },
+  "cancel_report_v2": {
+    "protocol_ver": 2,
+    "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+    "origin_id": "a1b2c3d4e5f60718",
+    "revision": 3,
+    "kind": "CANCEL",
+    "origin_ts": 1798500600,
+    "expires_at": 1798759800,
+    "as_of_ts": 1798500600,
+    "sh": "S2",
+    "res": "FOOD_PACK",
+    "unit": "PACK",
+    "qty": 0,
+    "urg": 5,
+    "ppl": 180,
+    "loc": [18.5204, 73.8567],
+    "note": "supplied locally"
+  },
+  "packet_v2_valid": {
+    "magic": "SMSH",
+    "protocol_ver": 2,
+    "msg_id": "112233445566778899aabbccddeeff00",
+    "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+    "origin_id": "a1b2c3d4e5f60718",
+    "type": "REPORT",
+    "revision": 1,
+    "kind": "UPSERT",
+    "origin_ts": 1798500000,
+    "expires_at": 1798759200,
+    "urgency": 4,
+    "body": "eyJwbGFjZWhvbGRlciI6ICJmaXh0dXJlIn0=",
+    "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+  },
+  "transfer_record_valid": {
+    "transfer_id": "abcdef0123456789abcdef0123456789",
+    "msg_id": "112233445566778899aabbccddeeff00",
+    "from_node_id": "a1b2c3d4e5f60718",
+    "to_node_id": "b1c2d3e4f5061728",
+    "hop_count": 1,
+    "tokens_allocated": 2,
+    "ack_status": "RESERVED",
+    "ts": 1798500060
+  },
+  "plan_v2_valid": {
+    "protocol_ver": 2,
+    "plan_id": "99887766554433221100ffeeddccbbaa",
+    "ts": 1798500120,
+    "allocations": [
+      {
+        "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "origin_id": "a1b2c3d4e5f60718",
+        "revision": 1,
+        "res": "FOOD_PACK",
+        "unit": "PACK",
+        "qty": 25,
+        "unit_id": "F1",
+        "stock_batch": "BATCH-2026-12",
+        "to": "S2",
+        "eta_min": 22
+      }
+    ],
+    "deferred": [
+      {
+        "request_id": "1234567890abcdef1234567890abcdef",
+        "origin_id": "c1d2e3f405162738",
+        "revision": 1,
+        "sh": "S1",
+        "res": "TRUCK",
+        "unit": "UNIT",
+        "deferred_qty": 1,
+        "reason": "no_available_stock"
+      }
+    ],
+    "explanation": "Allocated 25 food packs from batch BATCH-2026-12 to S2 (ETA 22m). Deferred 1 truck for S1 due to zero remaining stock.",
+    "source_msg_ids": ["112233445566778899aabbccddeeff00"]
+  },
+  "canonical_v2_header_expected_hex": "343a534d53483b313a323b33323a31313232333334343535363637373838393961616262636364646565666630303b33323a30663165326433633462356136393738383739366135623463336432653166303b31363a613162326333643465356636303731383b363a5245504f52543b313a313b363a5550534552543b31303a313739383530303030303b31303a313739383735393230303b313a343b33363a65794a776247466a5a5768766247526c6369493649434a6d6158683064584a6c496e303d3b"
+}

@@ -115,3 +115,66 @@ def test_unknown_signer_is_rejected(hq_sec):
     assert success is False
     assert report is None
     assert "not in hq allowlist" in msg.lower()
+
+
+def test_v2_valid_tamper_and_header_mismatch(hq_sec):
+    from hq.crypto.security import build_canonical_v2_signed_bytes
+    from hq.models import RevisionKind, WirePacketV2Model
+
+    v_key = nacl.signing.SigningKey.generate()
+    origin_id = hq_sec.register_origin(v_key.verify_key.encode(), hex_len=16)
+    req_id = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    msg_id = "112233445566778899aabbccddeeff00"
+
+    report_dict = {
+        "protocol_ver": 2,
+        "request_id": req_id,
+        "origin_id": origin_id,
+        "revision": 2,
+        "kind": "UPSERT",
+        "origin_ts": 1798500300,
+        "expires_at": 1798759500,
+        "as_of_ts": 1798500300,
+        "sh": "S2",
+        "res": "FOOD_PACK",
+        "unit": "PACK",
+        "qty": 40,
+        "urg": 5,
+    }
+    seal_box = nacl.public.SealedBox(hq_sec.hq_public_box_key)
+    body_b64 = base64.b64encode(seal_box.encrypt(json.dumps(report_dict).encode("utf-8"))).decode("utf-8")
+
+    signed_bytes = build_canonical_v2_signed_bytes(
+        "SMSH", 2, msg_id, req_id, origin_id, "REPORT", 2, "UPSERT", 1798500300, 1798759500, 5, body_b64
+    )
+    sig_b64 = base64.b64encode(v_key.sign(signed_bytes).signature).decode("utf-8")
+
+    pkt = WirePacketV2Model(
+        msg_id=msg_id,
+        request_id=req_id,
+        origin_id=origin_id,
+        type=PacketType.REPORT,
+        revision=2,
+        kind=RevisionKind.UPSERT,
+        origin_ts=1798500300,
+        expires_at=1798759500,
+        urgency=5,
+        body=body_b64,
+        sig=sig_b64,
+    )
+    ok, report, _ = hq_sec.verify_and_decrypt_v2_packet(pkt)
+    assert ok is True and report is not None and report.qty == 40
+
+    # Tamper urgency header without re-signing -> rejected
+    tampered = pkt.model_copy(update={"urgency": 1})
+    ok2, _, msg2 = hq_sec.verify_and_decrypt_v2_packet(tampered)
+    assert ok2 is False and "signature" in msg2.lower()
+
+    # Re-sign mismatched header urgency vs body -> rejected
+    bad_signed = build_canonical_v2_signed_bytes(
+        "SMSH", 2, msg_id, req_id, origin_id, "REPORT", 2, "UPSERT", 1798500300, 1798759500, 1, body_b64
+    )
+    bad_sig = base64.b64encode(v_key.sign(bad_signed).signature).decode("utf-8")
+    mismatched = tampered.model_copy(update={"sig": bad_sig})
+    ok3, _, msg3 = hq_sec.verify_and_decrypt_v2_packet(mismatched)
+    assert ok3 is False and "does not match" in msg3.lower()

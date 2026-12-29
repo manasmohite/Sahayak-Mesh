@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SahayakMeshDispatchPlanV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol_ver",
+    "plan_id",
+    "ts",
+    "allocations",
+    "deferred",
+    "explanation",
+    "source_msg_ids"
+  ],
+  "properties": {
+    "protocol_ver": {
+      "type": "integer",
+      "const": 2
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{32}$",
+      "description": "128-bit random hex plan identifier matching wire msg_id format"
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "allocations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "origin_id",
+          "revision",
+          "res",
+          "unit",
+          "qty",
+          "unit_id",
+          "stock_batch",
+          "to",
+          "eta_min"
+        ],
+        "properties": {
+          "request_id": { "type": "string", "pattern": "^[a-fA-F0-9]{32}$" },
+          "origin_id": { "type": "string", "pattern": "^[a-fA-F0-9]{16,64}$" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "res": {
+            "type": "string",
+            "enum": [
+              "TRUCK",
+              "MEDICAL_KIT",
+              "FOOD_PACK",
+              "WATER",
+              "BLANKET",
+              "BOAT",
+              "PERSONNEL"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": ["UNIT", "KIT", "PACK", "LITRE", "BLANKET", "PERSON"]
+          },
+          "qty": { "type": "integer", "minimum": 1 },
+          "unit_id": { "type": "string", "minLength": 1 },
+          "stock_batch": { "type": ["string", "null"] },
+          "to": { "type": "string", "minLength": 1 },
+          "eta_min": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "deferred": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "origin_id",
+          "revision",
+          "sh",
+          "res",
+          "unit",
+          "deferred_qty",
+          "reason"
+        ],
+        "properties": {
+          "request_id": { "type": "string", "pattern": "^[a-fA-F0-9]{32}$" },
+          "origin_id": { "type": "string", "pattern": "^[a-fA-F0-9]{16,64}$" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "sh": { "type": "string", "minLength": 1 },
+          "res": {
+            "type": "string",
+            "enum": [
+              "TRUCK",
+              "MEDICAL_KIT",
+              "FOOD_PACK",
+              "WATER",
+              "BLANKET",
+              "BOAT",
+              "PERSONNEL"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": ["UNIT", "KIT", "PACK", "LITRE", "BLANKET", "PERSON"]
+          },
+          "deferred_qty": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "explanation": {
+      "type": "string",
+      "maxLength": 280
+    },
+    "source_msg_ids": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-fA-F0-9]{32}$" }
+    }
+  }
+}

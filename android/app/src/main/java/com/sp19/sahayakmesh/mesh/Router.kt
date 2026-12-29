@@ -41,10 +41,14 @@ class EpidemicRouter(
             val pkt = outboxStore.getPacket(id)
             if (pkt != null) {
                 packets.add(pkt)
-                outboxStore.incrementRelayedCount(id)
             }
         }
         return packets
+    }
+
+    /** Call only after transport/application confirms successful handoff. */
+    fun markPacketSent(msgId: String) {
+        outboxStore.incrementRelayedCount(msgId)
     }
 
     override fun onPacketReceived(packet: PacketModel, fromEndpointId: String): Boolean {

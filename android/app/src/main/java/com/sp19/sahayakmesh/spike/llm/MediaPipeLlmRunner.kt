@@ -96,7 +96,7 @@ class MediaPipeLlmRunner(private val context: Context) {
                 .setModelPath(modelFile.absolutePath)
                 .setMaxTokens(256)
                 .setTemperature(0.0f)
-                .setMaxTopK(40)
+                .setTopK(40)
                 .build()
 
             llmInference = LlmInference.createFromOptions(context, options)

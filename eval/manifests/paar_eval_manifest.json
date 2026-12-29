@@ -1,0 +1,70 @@
+{
+  "run_id": "paar-sim-heldout-2026-12-29",
+  "commit": "ccec366beb211b468cb255412e8e4f0d038aaa74",
+  "provenance": "SYNTHETIC_SIMULATOR_ONLY (not physical Android trial data)",
+  "method": "Discrete-event DTN simulator; paired traces across all 6 policies; 95% trace-level bootstrap CI (2000 resamples)",
+  "dev_seeds": [
+    9001,
+    9002,
+    9003,
+    9004,
+    9005
+  ],
+  "held_out_seeds": [
+    2000,
+    2001,
+    2002,
+    2003,
+    2004,
+    2005,
+    2006,
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+  ],
+  "tuned_initial_spray_L": 8,
+  "utility_weights": {
+    "urgency_P": 0.5,
+    "correction_or_cancel_C": 0.3,
+    "age_A": 0.2
+  },
+  "policies": [
+    "DIRECT",
+    "EPIDEMIC",
+    "BINARY_SPRAY_WAIT",
+    "PRIORITY_ONLY",
+    "REVISION_ONLY",
+    "PAAR"
+  ],
+  "scenarios": [
+    "reference",
+    "nodes_10",
+    "nodes_50",
+    "nodes_100",
+    "density_sparse",
+    "density_dense",
+    "buffer_small",
+    "buffer_large",
+    "rev_00",
+    "rev_40",
+    "stress_combined"
+  ],
+  "total_runs": 1320,
+  "outputs": {
+    "raw_runs": "eval/raw/routing_runs.csv",
+    "sample_events": "eval/raw/routing_events.jsonl",
+    "summary": "eval/processed/routing_summary.csv",
+    "paired_comparisons": "eval/processed/paired_comparisons.csv",
+    "dev_tuning": "eval/processed/dev_tuning_L.csv"
+  }
+}

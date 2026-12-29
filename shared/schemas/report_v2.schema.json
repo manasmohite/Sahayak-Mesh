@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SahayakMeshReportV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol_ver",
+    "request_id",
+    "origin_id",
+    "revision",
+    "kind",
+    "origin_ts",
+    "expires_at",
+    "as_of_ts",
+    "sh",
+    "res",
+    "unit",
+    "qty",
+    "urg"
+  ],
+  "properties": {
+    "protocol_ver": {
+      "type": "integer",
+      "const": 2
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{32}$"
+    },
+    "origin_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{16,64}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["UPSERT", "CANCEL"]
+    },
+    "origin_ts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "expires_at": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "as_of_ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Measurement timestamp for confirmed outstanding demand"
+    },
+    "sh": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "res": {
+      "type": "string",
+      "enum": [
+        "TRUCK",
+        "MEDICAL_KIT",
+        "FOOD_PACK",
+        "WATER",
+        "BLANKET",
+        "BOAT",
+        "PERSONNEL"
+      ]
+    },
+    "unit": {
+      "type": "string",
+      "enum": ["UNIT", "KIT", "PACK", "LITRE", "BLANKET", "PERSON"],
+      "description": "Canonical integer quantity unit for this resource"
+    },
+    "qty": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000,
+      "description": "Confirmed outstanding demand; 0 permitted only when kind == CANCEL"
+    },
+    "urg": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "ppl": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 99999
+    },
+    "loc": {
+      "type": ["array", "null"],
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "note": {
+      "type": ["string", "null"],
+      "maxLength": 80
+    }
+  },
+  "if": {
+    "properties": { "kind": { "const": "CANCEL" } }
+  },
+  "then": {
+    "properties": { "qty": { "const": 0 } }
+  },
+  "else": {
+    "properties": { "qty": { "minimum": 1 } }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "run_id": "s0-baseline-2026-12-29",
+  "base_tag": "research-base",
+  "commit": "ccec366beb211b468cb255412e8e4f0d038aaa74",
+  "branch": "research/paar",
+  "timestamp_local": "2026-12-29T11:36:42+05:30",
+  "python_version": "3.11.10",
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "installed_key_packages": {
+    "pytest": "9.0.2",
+    "pydantic": "2.12.5",
+    "fastapi": "0.135.3",
+    "uvicorn": "0.44.0",
+    "jsonschema": "4.26.0",
+    "httpx": "0.28.1",
+    "numpy": "2.4.6",
+    "scipy": "1.16.2",
+    "pandas": "2.3.3",
+    "matplotlib": "3.10.7",
+    "streamlit": "1.55.0"
+  },
+  "missing_repo_dependencies": [
+    "langgraph",
+    "pynacl (nacl)"
+  ],
+  "android_toolchain": {
+    "android_studio_installed": true,
+    "jdk_21_installed": true,
+    "gradle_cli_in_path": false,
+    "gradle_wrapper_present": false,
+    "gradle_wrapper_properties_version": "8.5",
+    "note": "android/gradle/wrapper/gradle-wrapper.properties exists, but gradlew, gradlew.bat, and gradle-wrapper.jar are missing from snapshot"
+  },
+  "baseline_tests": {
+    "python_runnable": {
+      "passed": 21,
+      "failed": 0,
+      "files": [
+        "tests/test_db.py",
+        "tests/test_models.py",
+        "tests/test_schemas.py",
+        "tests/test_solver.py"
+      ]
+    },
+    "python_blocked": {
+      "tests/test_api.py": "ModuleNotFoundError: langgraph",
+      "tests/test_workflow.py": "ModuleNotFoundError: langgraph",
+      "eval/security/test_security.py": "ModuleNotFoundError: nacl"
+    },
+    "android_jvm_tests": "NOT_RUN (gradle CLI and wrapper JAR/scripts absent in sandbox)"
+  },
+  "existing_eval_snapshots_unmodified": {
+    "eval/extraction/results.json": {
+      "dataset_size": 100,
+      "resource_accuracy_pct": 90.0,
+      "urgency_exact_accuracy_pct": 95.0,
+      "urgency_tolerance_pm1_pct": 100.0,
+      "schema_validity_pct": 100.0,
+      "eval_duration_sec": 0.0
+    },
+    "eval/negotiation/results.json": {
+      "total_scenarios": 20,
+      "policy_agreement_rate_pct": 100.0,
+      "explanation_length_compliance_pct": 100.0,
+      "eval_duration_sec": 0.0167
+    }
+  }
+}

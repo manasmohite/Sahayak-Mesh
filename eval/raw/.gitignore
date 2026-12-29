@@ -1,0 +1,6 @@
+# Ignore sensitive raw captures; allow synthetic non-sensitive benchmark files explicitly via !
+*.secret.*
+*.pem
+*.key
+*.db
+*.sqlite3

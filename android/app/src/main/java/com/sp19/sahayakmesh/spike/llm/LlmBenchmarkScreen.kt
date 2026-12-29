@@ -127,12 +127,18 @@ fun LlmBenchmarkScreen(runner: MediaPipeLlmRunner) {
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    MetricItem("Time-to-JSON", "${metrics.totalInferenceMs} ms", budget = "≤8000 ms")
-                    MetricItem("Peak RAM", "${metrics.peakMemoryMb} MB", budget = "≤2500 MB")
-                    MetricItem("Speed", "${metrics.tokensPerSecond} tok/s", budget = "≥15 tok/s")
-                    MetricItem("Cold Load", "${metrics.coldLoadMs} ms", budget = "≤20000 ms")
+                    MetricItem("Time-to-JSON", "${metrics.totalInferenceMs} ms", budget = "Target ≤ 8000 ms", modifier = Modifier.weight(1f))
+                    MetricItem("Peak RAM", "${metrics.peakMemoryMb} MB", budget = "Target ≤ 2500 MB", modifier = Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricItem("Speed", "${metrics.tokensPerSecond} tok/s", budget = "Target ≥ 15 tok/s", modifier = Modifier.weight(1f))
+                    MetricItem("Cold Load", "${metrics.coldLoadMs} ms", budget = "Target ≤ 20000 ms", modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -263,10 +269,17 @@ fun LlmBenchmarkScreen(runner: MediaPipeLlmRunner) {
 }
 
 @Composable
-fun MetricItem(label: String, value: String, budget: String) {
-    Column {
-        Text(label, fontSize = 10.sp, color = Color.Gray)
-        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Text(budget, fontSize = 9.sp, color = Color.DarkGray)
+fun MetricItem(label: String, value: String, budget: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(budget, fontSize = 9.sp, color = Color(0xFF607D8B))
+        }
     }
 }

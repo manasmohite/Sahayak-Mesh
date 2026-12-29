@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SahayakMeshTransferRecord",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer_id",
+    "msg_id",
+    "from_node_id",
+    "to_node_id",
+    "hop_count",
+    "tokens_allocated",
+    "ack_status",
+    "ts"
+  ],
+  "properties": {
+    "transfer_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{32}$",
+      "description": "Unique 128-bit hex transfer attempt identifier for idempotent handoff"
+    },
+    "msg_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{32}$"
+    },
+    "from_node_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{16,64}$"
+    },
+    "to_node_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{16,64}$"
+    },
+    "hop_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Mutable transport hop count (outside origin signature)"
+    },
+    "tokens_allocated": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Replica spray tokens reserved for recipient (0 for direct destination send or epidemic)"
+    },
+    "ack_status": {
+      "type": "string",
+      "enum": ["RESERVED", "IN_FLIGHT", "ACKED", "TIMEOUT", "REJECTED"]
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

@@ -1,0 +1,4 @@
+initial_spray_L,num_dev_seeds,mean_critical_deadline_delivery,mean_current_version_availability,mean_bytes_per_current_report
+2,5,0.2092,0.455,4123.4
+4,5,0.2544,0.615,5744.6
+8,5,0.2814,0.69,8248.1

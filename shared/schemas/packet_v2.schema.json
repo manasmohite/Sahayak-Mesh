@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SahayakMeshWirePacketV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "magic",
+    "protocol_ver",
+    "msg_id",
+    "request_id",
+    "origin_id",
+    "type",
+    "revision",
+    "kind",
+    "origin_ts",
+    "expires_at",
+    "urgency",
+    "body",
+    "sig"
+  ],
+  "properties": {
+    "magic": {
+      "type": "string",
+      "const": "SMSH",
+      "description": "Magic header identifier"
+    },
+    "protocol_ver": {
+      "type": "integer",
+      "const": 2,
+      "description": "Wire protocol version (distinct from semantic request revision)"
+    },
+    "msg_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{32}$",
+      "description": "Unique 128-bit random hex identifier per transmitted revision"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{32}$",
+      "description": "Persistent 128-bit random hex ID for one origin's single resource request"
+    },
+    "origin_id": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{16,64}$",
+      "description": "Stable enrolled origin identity (collision-resistant key fingerprint hex)"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["REPORT", "DISPATCH_PLAN", "ACK"],
+      "description": "Packet payload type"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonically increasing semantic revision at origin for (origin_id, request_id)"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["UPSERT", "CANCEL"],
+      "description": "Complete snapshot semantics; CANCEL sets remaining demand to zero"
+    },
+    "origin_ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Immutable Unix timestamp in seconds when this revision was created at origin"
+    },
+    "expires_at": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Immutable Unix timestamp in seconds when this revision expires"
+    },
+    "urgency": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "description": "Operator-confirmed urgency rating 1-5 (5 = life-threatening); no silent default"
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Base64 sealed-box ciphertext (production) or canonical encoded payload (fixture/dev only)"
+    },
+    "sig": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Base64 Ed25519 signature over length-delimited canonical immutable header + body"
+    }
+  }
+}

@@ -85,3 +85,146 @@ class ReportRecord(ReportModel):
     hops: int = 0
     received_at: int
     status: str = "PENDING"
+
+
+# ---------------------------------------------------------------------------
+# Protocol v2 contracts (S1) — preserved separately from v1 baseline models.
+# ---------------------------------------------------------------------------
+
+class CanonicalUnit(str, Enum):
+    UNIT = "UNIT"
+    KIT = "KIT"
+    PACK = "PACK"
+    LITRE = "LITRE"
+    BLANKET = "BLANKET"
+    PERSON = "PERSON"
+
+
+RESOURCE_CANONICAL_UNIT = {
+    ResourceType.TRUCK: CanonicalUnit.UNIT,
+    ResourceType.MEDICAL_KIT: CanonicalUnit.KIT,
+    ResourceType.FOOD_PACK: CanonicalUnit.PACK,
+    ResourceType.WATER: CanonicalUnit.LITRE,
+    ResourceType.BLANKET: CanonicalUnit.BLANKET,
+    ResourceType.BOAT: CanonicalUnit.UNIT,
+    ResourceType.PERSONNEL: CanonicalUnit.PERSON,
+}
+
+
+class RevisionKind(str, Enum):
+    UPSERT = "UPSERT"
+    CANCEL = "CANCEL"
+
+
+class AckStatus(str, Enum):
+    RESERVED = "RESERVED"
+    IN_FLIGHT = "IN_FLIGHT"
+    ACKED = "ACKED"
+    TIMEOUT = "TIMEOUT"
+    REJECTED = "REJECTED"
+
+
+class ReportV2Model(BaseModel):
+    protocol_ver: Literal[2] = 2
+    request_id: str = Field(..., pattern=r"^[a-fA-F0-9]{32}$")
+    origin_id: str = Field(..., pattern=r"^[a-fA-F0-9]{16,64}$")
+    revision: int = Field(..., ge=1)
+    kind: RevisionKind
+    origin_ts: int = Field(..., ge=0)
+    expires_at: int = Field(..., ge=0)
+    as_of_ts: int = Field(..., ge=0)
+    sh: str = Field(..., min_length=1, max_length=32)
+    res: ResourceType
+    unit: CanonicalUnit
+    qty: int = Field(..., ge=0, le=100000)
+    urg: int = Field(..., ge=1, le=5)
+    ppl: Optional[int] = Field(default=None, ge=0, le=99999)
+    loc: Optional[List[float]] = Field(default=None)
+    note: Optional[str] = Field(default=None, max_length=80)
+
+    @field_validator("loc")
+    @classmethod
+    def validate_loc_v2(cls, v: Optional[List[float]]) -> Optional[List[float]]:
+        if v is not None and len(v) != 2:
+            raise ValueError("loc must be a 2-element array [latitude, longitude]")
+        return v
+
+    def model_post_init(self, __context) -> None:
+        if self.expires_at < self.origin_ts:
+            raise ValueError("expires_at must be >= origin_ts")
+        expected_unit = RESOURCE_CANONICAL_UNIT[self.res]
+        if self.unit != expected_unit:
+            raise ValueError(f"Resource {self.res.value} requires canonical unit {expected_unit.value}, got {self.unit.value}")
+        if self.kind == RevisionKind.CANCEL and self.qty != 0:
+            raise ValueError("CANCEL revision must have qty == 0")
+        if self.kind == RevisionKind.UPSERT and self.qty < 1:
+            raise ValueError("UPSERT revision must have qty >= 1")
+
+
+class WirePacketV2Model(BaseModel):
+    magic: Literal["SMSH"] = "SMSH"
+    protocol_ver: Literal[2] = 2
+    msg_id: str = Field(..., pattern=r"^[a-fA-F0-9]{32}$")
+    request_id: str = Field(..., pattern=r"^[a-fA-F0-9]{32}$")
+    origin_id: str = Field(..., pattern=r"^[a-fA-F0-9]{16,64}$")
+    type: PacketType
+    revision: int = Field(..., ge=1)
+    kind: RevisionKind
+    origin_ts: int = Field(..., ge=0)
+    expires_at: int = Field(..., ge=0)
+    urgency: int = Field(..., ge=1, le=5)
+    body: str = Field(..., min_length=1)
+    sig: str = Field(..., min_length=1)
+
+    def model_post_init(self, __context) -> None:
+        if self.expires_at < self.origin_ts:
+            raise ValueError("expires_at must be >= origin_ts")
+
+    @property
+    def request_key(self) -> tuple[str, str]:
+        return (self.origin_id.lower(), self.request_id.lower())
+
+
+class TransferRecordModel(BaseModel):
+    transfer_id: str = Field(..., pattern=r"^[a-fA-F0-9]{32}$")
+    msg_id: str = Field(..., pattern=r"^[a-fA-F0-9]{32}$")
+    from_node_id: str = Field(..., pattern=r"^[a-fA-F0-9]{16,64}$")
+    to_node_id: str = Field(..., pattern=r"^[a-fA-F0-9]{16,64}$")
+    hop_count: int = Field(..., ge=0)
+    tokens_allocated: int = Field(..., ge=0)
+    ack_status: AckStatus
+    ts: int = Field(..., ge=0)
+
+
+class AllocationItemV2(BaseModel):
+    request_id: str = Field(..., pattern=r"^[a-fA-F0-9]{32}$")
+    origin_id: str = Field(..., pattern=r"^[a-fA-F0-9]{16,64}$")
+    revision: int = Field(..., ge=1)
+    res: ResourceType
+    unit: CanonicalUnit
+    qty: int = Field(..., ge=1)
+    unit_id: str = Field(..., min_length=1)
+    stock_batch: Optional[str] = None
+    to: str = Field(..., min_length=1)
+    eta_min: int = Field(..., ge=0)
+
+
+class DeferredItemV2(BaseModel):
+    request_id: str = Field(..., pattern=r"^[a-fA-F0-9]{32}$")
+    origin_id: str = Field(..., pattern=r"^[a-fA-F0-9]{16,64}$")
+    revision: int = Field(..., ge=1)
+    sh: str = Field(..., min_length=1)
+    res: ResourceType
+    unit: CanonicalUnit
+    deferred_qty: int = Field(..., ge=1)
+    reason: str = Field(..., min_length=1)
+
+
+class DispatchPlanV2Model(BaseModel):
+    protocol_ver: Literal[2] = 2
+    plan_id: str = Field(..., pattern=r"^[a-fA-F0-9]{32}$")
+    ts: int = Field(..., ge=0)
+    allocations: List[AllocationItemV2] = Field(default_factory=list)
+    deferred: List[DeferredItemV2] = Field(default_factory=list)
+    explanation: str = Field(..., max_length=280)
+    source_msg_ids: List[str] = Field(default_factory=list)
